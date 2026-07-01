@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 
 	"sorgu-denetim-backend/internal/audit"
@@ -24,6 +25,15 @@ func main() {
 	log.Println("Veritabanına bağlantı başarılı")
 
 	router := gin.Default()
+
+	// Vite dev sunucusu (5173) farklı bir origin olduğu için, frontend'in
+	// backend'e istek atabilmesi (CORS) burada açıkça izin veriliyor.
+	router.Use(cors.New(cors.Config{
+		AllowOrigins:     []string{"http://localhost:5173"},
+		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization"},
+		AllowCredentials: true,
+	}))
 
 	auditLogger := audit.NewLogger(pool)
 
