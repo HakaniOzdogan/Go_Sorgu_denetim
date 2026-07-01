@@ -8,6 +8,7 @@ dönüp bakabilirsin.
 - [02 - Genel Mimari](02-mimari.md)
 - [03 - Teknoloji Seçimleri ve Gerekçeleri](03-teknoloji-secimleri.md)
 - [04 - Veritabanı Şeması](04-veritabani-semasi.md)
+- [05 - Adım Adım Geliştirme Süreci](05-gelistirme-sureci.md)
 
 ## Proje nedir?
 
@@ -19,10 +20,17 @@ Go (backend) + Vue 3 (frontend) ile geliştirilen, iki amaçlı bir öğrenim pr
    hangi işlemi yaptı bilgisini kendi `audit_log` tablosuna kaydediyor ve bunu
    bir denetim panosunda (dashboard) gösteriyor.
 
-## Şu ana kadar tamamlanan aşama
+## Durum
 
-**Adım 1 — Veritabanı kurulumu** ✅ (bkz. [01-postgresql-kurulum.md](01-postgresql-kurulum.md))
+Planlanan 9 adımın hepsi tamamlandı (bkz. [05-gelistirme-sureci.md](05-gelistirme-sureci.md)
+için her adımın amacı, tasarımı ve kullanılan her fonksiyon/kavramın dökümü):
 
-Sıradaki adımlar `../plan.md` veya konuşma geçmişinde takip edilebilir; özetle:
-Go backend iskeleti → JWT auth → audit log katmanı → SQL runner endpoint'i →
-Vue frontend → SQL Runner UI → Audit Dashboard UI.
+1. ✅ Veritabanı kurulumu (PostgreSQL, `app_user`, şema, seed)
+2. ✅ Go backend iskeleti + config + DB bağlantısı
+3. ✅ JWT tabanlı giriş (login)
+4. ✅ Audit log + JWT middleware
+5. ✅ SQL Runner endpoint'i (whitelist/blacklist güvenlik kontrolleri)
+6. ✅ Vue frontend iskeleti (router, Pinia, login sayfası, CORS)
+7. ✅ SQL Runner UI (blok tabanlı query builder)
+8. ✅ Audit Dashboard UI (filtrelenebilir log listesi)
+9. ✅ PostgreSQL komut rehberi sayfası + genel gözden geçirme
