@@ -37,6 +37,12 @@ func main() {
 		auditHandler.List,
 	)
 
+	sqlRunnerHandler := handlers.NewSQLRunnerHandler(pool, auditLogger)
+	router.POST("/sql-runner",
+		middleware.RequireAuth(cfg.JWTSecret),
+		sqlRunnerHandler.Execute,
+	)
+
 	router.GET("/health", func(c *gin.Context) {
 		if err := pool.Ping(c.Request.Context()); err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{
