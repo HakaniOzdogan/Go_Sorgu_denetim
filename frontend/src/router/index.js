@@ -3,6 +3,7 @@ import { useAuthStore } from '../stores/auth'
 import LoginPage from '../pages/LoginPage.vue'
 import SqlRunnerPage from '../pages/SqlRunnerPage.vue'
 import AuditDashboardPage from '../pages/AuditDashboardPage.vue'
+import ReferencePage from '../pages/ReferencePage.vue'
 
 const routes = [
   { path: '/', redirect: '/sql-runner' },
@@ -18,6 +19,12 @@ const routes = [
     name: 'audit',
     component: AuditDashboardPage,
     meta: { requiresAuth: true, requiresAdmin: true },
+  },
+  {
+    path: '/reference',
+    name: 'reference',
+    component: ReferencePage,
+    meta: { requiresAuth: true },
   },
 ]
 

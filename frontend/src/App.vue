@@ -15,6 +15,7 @@ function handleLogout() {
   <nav v-if="authStore.isAuthenticated" class="navbar">
     <RouterLink to="/sql-runner">SQL Runner</RouterLink>
     <RouterLink v-if="authStore.isAdmin" to="/audit">Audit Dashboard</RouterLink>
+    <RouterLink to="/reference">Komut Rehberi</RouterLink>
     <span class="spacer" />
     <span>{{ authStore.username }} ({{ authStore.role }})</span>
     <button @click="handleLogout">Çıkış Yap</button>
