@@ -6,9 +6,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"sorgu-denetim-backend/internal/audit"
 	"sorgu-denetim-backend/internal/config"
 	"sorgu-denetim-backend/internal/db"
 	"sorgu-denetim-backend/internal/handlers"
+	"sorgu-denetim-backend/internal/middleware"
 )
 
 func main() {
@@ -23,8 +25,17 @@ func main() {
 
 	router := gin.Default()
 
-	authHandler := handlers.NewAuthHandler(pool, cfg.JWTSecret)
+	auditLogger := audit.NewLogger(pool)
+
+	authHandler := handlers.NewAuthHandler(pool, cfg.JWTSecret, auditLogger)
 	router.POST("/login", authHandler.Login)
+
+	auditHandler := handlers.NewAuditHandler(pool)
+	router.GET("/audit",
+		middleware.RequireAuth(cfg.JWTSecret),
+		middleware.RequireRole("admin"),
+		auditHandler.List,
+	)
 
 	router.GET("/health", func(c *gin.Context) {
 		if err := pool.Ping(c.Request.Context()); err != nil {

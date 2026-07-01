@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"sorgu-denetim-backend/internal/audit"
 	"sorgu-denetim-backend/internal/auth"
 	"sorgu-denetim-backend/internal/models"
 )
@@ -16,10 +17,11 @@ import (
 type AuthHandler struct {
 	pool      *pgxpool.Pool
 	jwtSecret string
+	auditLog  *audit.Logger
 }
 
-func NewAuthHandler(pool *pgxpool.Pool, jwtSecret string) *AuthHandler {
-	return &AuthHandler{pool: pool, jwtSecret: jwtSecret}
+func NewAuthHandler(pool *pgxpool.Pool, jwtSecret string, auditLog *audit.Logger) *AuthHandler {
+	return &AuthHandler{pool: pool, jwtSecret: jwtSecret, auditLog: auditLog}
 }
 
 type loginRequest struct {
@@ -50,11 +52,30 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	).Scan(&user.ID, &user.Username, &user.PasswordHash, &user.Role)
 
 	if err != nil {
+		errMsg := "kullanıcı bulunamadı"
+		h.auditLog.Record(c.Request.Context(), audit.Entry{
+			Username:     req.Username,
+			TableName:    "users",
+			Operation:    "LOGIN",
+			QueryText:    "SELECT ... FROM users WHERE username = $1",
+			Success:      false,
+			ErrorMessage: &errMsg,
+		})
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "kullanıcı adı veya şifre hatalı"})
 		return
 	}
 
 	if err := auth.CheckPassword(req.Password, user.PasswordHash); err != nil {
+		errMsg := "şifre hatalı"
+		h.auditLog.Record(c.Request.Context(), audit.Entry{
+			UserID:       &user.ID,
+			Username:     user.Username,
+			TableName:    "users",
+			Operation:    "LOGIN",
+			QueryText:    "SELECT ... FROM users WHERE username = $1",
+			Success:      false,
+			ErrorMessage: &errMsg,
+		})
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "kullanıcı adı veya şifre hatalı"})
 		return
 	}
@@ -64,6 +85,15 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "token üretilemedi"})
 		return
 	}
+
+	h.auditLog.Record(c.Request.Context(), audit.Entry{
+		UserID:    &user.ID,
+		Username:  user.Username,
+		TableName: "users",
+		Operation: "LOGIN",
+		QueryText: "SELECT ... FROM users WHERE username = $1",
+		Success:   true,
+	})
 
 	c.JSON(http.StatusOK, loginResponse{
 		Token:    token,
