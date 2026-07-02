@@ -1,10 +1,11 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"sorgu-denetim-backend/internal/audit"
 	"sorgu-denetim-backend/internal/auth"
@@ -12,16 +13,16 @@ import (
 )
 
 // AuthHandler, login ile ilgili endpoint'leri barındırır.
-// pool ve jwtSecret'a ihtiyaç duyduğu için bunları struct alanı olarak tutar
+// db ve jwtSecret'a ihtiyaç duyduğu için bunları struct alanı olarak tutar
 // (dependency injection) — böylece global değişkenlere ihtiyaç kalmaz.
 type AuthHandler struct {
-	pool      *pgxpool.Pool
+	db        *gorm.DB
 	jwtSecret string
 	auditLog  *audit.Logger
 }
 
-func NewAuthHandler(pool *pgxpool.Pool, jwtSecret string, auditLog *audit.Logger) *AuthHandler {
-	return &AuthHandler{pool: pool, jwtSecret: jwtSecret, auditLog: auditLog}
+func NewAuthHandler(db *gorm.DB, jwtSecret string, auditLog *audit.Logger) *AuthHandler {
+	return &AuthHandler{db: db, jwtSecret: jwtSecret, auditLog: auditLog}
 }
 
 type loginRequest struct {
@@ -45,19 +46,20 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	var user models.User
-	err := h.pool.QueryRow(
-		c.Request.Context(),
-		"SELECT id, username, password_hash, role FROM users WHERE username = $1",
-		req.Username,
-	).Scan(&user.ID, &user.Username, &user.PasswordHash, &user.Role)
+	err := h.db.WithContext(c.Request.Context()).
+		Where("username = ?", req.Username).
+		First(&user).Error
 
 	if err != nil {
 		errMsg := "kullanıcı bulunamadı"
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			errMsg = err.Error()
+		}
 		h.auditLog.Record(c.Request.Context(), audit.Entry{
 			Username:     req.Username,
 			TableName:    "users",
 			Operation:    "LOGIN",
-			QueryText:    "SELECT ... FROM users WHERE username = $1",
+			QueryText:    "SELECT ... FROM users WHERE username = ?",
 			Success:      false,
 			ErrorMessage: &errMsg,
 		})
@@ -72,7 +74,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			Username:     user.Username,
 			TableName:    "users",
 			Operation:    "LOGIN",
-			QueryText:    "SELECT ... FROM users WHERE username = $1",
+			QueryText:    "SELECT ... FROM users WHERE username = ?",
 			Success:      false,
 			ErrorMessage: &errMsg,
 		})
@@ -91,7 +93,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		Username:  user.Username,
 		TableName: "users",
 		Operation: "LOGIN",
-		QueryText: "SELECT ... FROM users WHERE username = $1",
+		QueryText: "SELECT ... FROM users WHERE username = ?",
 		Success:   true,
 	})
 

@@ -69,20 +69,25 @@ SQL ile eklenen bir şifre hash'i, Go kodundaki bcrypt doğrulamasıyla direkt
 
 ## Şema ve seed dosyaları nasıl uygulandı
 
-Migration dosyaları (`backend/migrations/001_schema.sql`,
-`backend/migrations/002_seed.sql`) **süper kullanıcıyla değil, `app_user` ile**
-çalıştırıldı:
+**Güncelleme (GORM geçişi):** `001_schema.sql` artık elle çalıştırılmıyor.
+Şema, backend başlarken `internal/models` altındaki struct tag'lerinden GORM
+`AutoMigrate` ile otomatik oluşturuluyor/güncelleniyor (bkz.
+`cmd/server/main.go`). Dosya sadece tarihsel referans olarak duruyor.
+
+Seed verisi (`002_seed.sql`) AutoMigrate'in kapsamında değil — GORM sadece
+şema (tablo/sütun/indeks) oluşturur, veri eklemez. Bu yüzden seed dosyası hâlâ
+elle, backend ilk kez ayağa kalkıp tabloları oluşturduktan **sonra**
+çalıştırılmalı:
 
 ```powershell
-psql -h 127.0.0.1 -p 5432 -U app_user -d sorgu_denetim_db -f backend/migrations/001_schema.sql
 psql -h 127.0.0.1 -p 5432 -U app_user -d sorgu_denetim_db -f backend/migrations/002_seed.sql
 ```
 
-Bunun sebebi: Go uygulaması da tablolara `app_user` kimliğiyle bağlanacak, o
-yüzden migration'ların da aynı rolle çalışıp çalışmadığını baştan doğrulamış
-olduk — production'da migration'ları farklı (daha yetkili) bir rolle
-çalıştırma ihtiyacı doğarsa bunu ileride ayırabiliriz, ama öğrenim projesi
-için tek rol yeterli ve basit.
+`app_user` ile çalıştırılmasının sebebi: Go uygulaması da tablolara `app_user`
+kimliğiyle bağlanıyor, o yüzden seed'in de aynı rolle çalışıp çalışmadığını
+baştan doğrulamış olduk — production'da migration/seed'leri farklı (daha
+yetkili) bir rolle çalıştırma ihtiyacı doğarsa bunu ileride ayırabiliriz, ama
+öğrenim projesi için tek rol yeterli ve basit.
 
 ## Bağlantı bilgisi
 

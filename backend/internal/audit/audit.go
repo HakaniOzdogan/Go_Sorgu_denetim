@@ -4,7 +4,9 @@ import (
 	"context"
 	"log"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
+
+	"sorgu-denetim-backend/internal/models"
 )
 
 // Entry, audit_log tablosuna yazılacak tek bir kaydı temsil eder.
@@ -21,11 +23,11 @@ type Entry struct {
 
 // Logger, audit_log tablosuna kayıt yazan servistir.
 type Logger struct {
-	pool *pgxpool.Pool
+	db *gorm.DB
 }
 
-func NewLogger(pool *pgxpool.Pool) *Logger {
-	return &Logger{pool: pool}
+func NewLogger(db *gorm.DB) *Logger {
+	return &Logger{db: db}
 }
 
 // Record, bir Entry'yi audit_log tablosuna ekler.
@@ -34,12 +36,18 @@ func NewLogger(pool *pgxpool.Pool) *Logger {
 // isteğin (örn. login) akışını bozmamalı. Hata olursa sadece sunucu logunda
 // görünür.
 func (l *Logger) Record(ctx context.Context, e Entry) {
-	_, err := l.pool.Exec(ctx, `
-		INSERT INTO audit_log (user_id, username, table_name, operation, query_text, success, error_message, row_count)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-	`, e.UserID, e.Username, e.TableName, e.Operation, e.QueryText, e.Success, e.ErrorMessage, e.RowCount)
+	row := models.AuditLog{
+		UserID:       e.UserID,
+		Username:     e.Username,
+		TargetTable:  e.TableName,
+		Operation:    e.Operation,
+		QueryText:    e.QueryText,
+		Success:      e.Success,
+		ErrorMessage: e.ErrorMessage,
+		RowCount:     e.RowCount,
+	}
 
-	if err != nil {
+	if err := l.db.WithContext(ctx).Create(&row).Error; err != nil {
 		log.Printf("audit log yazılamadı: %v", err)
 	}
 }

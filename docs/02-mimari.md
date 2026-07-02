@@ -25,12 +25,15 @@ backend/
 ├── cmd/server/main.go       → uygulamanın giriş noktası
 ├── internal/
 │   ├── config/               → .env okuma, konfigürasyon struct'ı
-│   ├── db/                    → pgxpool bağlantı havuzu kurulumu
+│   ├── db/                    → GORM (*gorm.DB) bağlantısı kurulumu
 │   ├── auth/                  → JWT üretme/doğrulama, bcrypt şifre kontrolü
 │   ├── middleware/             → JWT doğrulama + audit log yazma katmanı
 │   ├── handlers/               → HTTP endpoint'leri (login, sql-runner, audit)
-│   └── models/                 → User, AuditLog gibi Go struct'ları
-├── migrations/                 → .sql şema/seed dosyaları (bkz. 04)
+│   └── models/                 → User, AuditLog gibi GORM modelleri — şema
+│                                  buradaki struct tag'lerinden AutoMigrate
+│                                  ile türetiliyor (bkz. 04)
+├── migrations/                 → 001_schema.sql artık sadece tarihsel referans;
+│                                  002_seed.sql hâlâ elle çalıştırılan seed verisi
 └── .env
 ```
 

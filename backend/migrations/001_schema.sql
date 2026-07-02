@@ -1,5 +1,10 @@
 -- 001_schema.sql
 -- Uygulamanın temel şeması: kullanıcılar, denetim (audit) logu ve pratik yapılacak örnek tablolar.
+--
+-- NOT (GORM geçişi sonrası): Bu dosya artık uygulama tarafından çalıştırılmıyor.
+-- Şema, backend/internal/models altındaki struct tag'lerinden GORM AutoMigrate
+-- ile (bkz. cmd/server/main.go) otomatik türetiliyor. Bu dosya sadece orijinal
+-- tasarımın tarihsel/referans kaydı olarak tutuluyor; kaynak artık Go modelleri.
 
 CREATE TABLE IF NOT EXISTS users (
     id            SERIAL PRIMARY KEY,

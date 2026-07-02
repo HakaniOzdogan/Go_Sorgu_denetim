@@ -1,6 +1,11 @@
 # 04 - Veritabanı Şeması
 
-Kaynak dosyalar: `backend/migrations/001_schema.sql`, `backend/migrations/002_seed.sql`.
+**Kaynak (GORM geçişi sonrası):** `backend/internal/models/*.go` struct
+tag'leri — şema, backend başlarken GORM `AutoMigrate` ile buradan otomatik
+oluşturuluyor. `backend/migrations/001_schema.sql` artık çalıştırılmıyor,
+sadece tarihsel referans; `backend/migrations/002_seed.sql` ise hâlâ elle
+çalıştırılan seed verisi kaynağı (AutoMigrate veri eklemez, sadece şema
+oluşturur).
 
 ## `users`
 

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"sorgu-denetim-backend/internal/audit"
 	"sorgu-denetim-backend/internal/middleware"
@@ -20,13 +20,17 @@ const queryTimeout = 5 * time.Second
 // maxRows, SELECT sonuçlarında Vue'ya dönecek maksimum satır sayısı.
 const maxRows = 200
 
+// SQLRunnerHandler kullanıcının serbestçe yazdığı SQL'i çalıştırır. Bu özellik
+// GORM'un model-merkezli yaklaşımına uymuyor: sabit bir struct/model olmadığı
+// için burada GORM'un Raw/Exec "kaçış kapısı" metodları kullanılıyor, gerçek
+// ORM faydası (struct mapping, ilişkiler) devreye girmiyor.
 type SQLRunnerHandler struct {
-	pool     *pgxpool.Pool
+	db       *gorm.DB
 	auditLog *audit.Logger
 }
 
-func NewSQLRunnerHandler(pool *pgxpool.Pool, auditLog *audit.Logger) *SQLRunnerHandler {
-	return &SQLRunnerHandler{pool: pool, auditLog: auditLog}
+func NewSQLRunnerHandler(db *gorm.DB, auditLog *audit.Logger) *SQLRunnerHandler {
+	return &SQLRunnerHandler{db: db, auditLog: auditLog}
 }
 
 type runQueryRequest struct {
@@ -74,7 +78,7 @@ func (h *SQLRunnerHandler) Execute(c *gin.Context) {
 }
 
 func (h *SQLRunnerHandler) runSelect(ctx context.Context, c *gin.Context, userID int, username, rawQuery string, v sqlrunner.ValidatedQuery) {
-	rows, err := h.pool.Query(ctx, rawQuery)
+	rows, err := h.db.WithContext(ctx).Raw(rawQuery).Rows()
 	if err != nil {
 		h.logResult(ctx, userID, username, rawQuery, v, false, &err, nil)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -82,16 +86,21 @@ func (h *SQLRunnerHandler) runSelect(ctx context.Context, c *gin.Context, userID
 	}
 	defer rows.Close()
 
-	fields := rows.FieldDescriptions()
-	columns := make([]string, len(fields))
-	for i, f := range fields {
-		columns[i] = string(f.Name)
+	columns, err := rows.Columns()
+	if err != nil {
+		h.logResult(ctx, userID, username, rawQuery, v, false, &err, nil)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
 	}
 
 	results := []map[string]any{}
 	for rows.Next() && len(results) < maxRows {
-		values, err := rows.Values()
-		if err != nil {
+		values := make([]any, len(columns))
+		pointers := make([]any, len(columns))
+		for i := range values {
+			pointers[i] = &values[i]
+		}
+		if err := rows.Scan(pointers...); err != nil {
 			h.logResult(ctx, userID, username, rawQuery, v, false, &err, nil)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
@@ -114,14 +123,14 @@ func (h *SQLRunnerHandler) runSelect(ctx context.Context, c *gin.Context, userID
 }
 
 func (h *SQLRunnerHandler) runWrite(ctx context.Context, c *gin.Context, userID int, username, rawQuery string, v sqlrunner.ValidatedQuery) {
-	tag, err := h.pool.Exec(ctx, rawQuery)
-	if err != nil {
-		h.logResult(ctx, userID, username, rawQuery, v, false, &err, nil)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	result := h.db.WithContext(ctx).Exec(rawQuery)
+	if result.Error != nil {
+		h.logResult(ctx, userID, username, rawQuery, v, false, &result.Error, nil)
+		c.JSON(http.StatusBadRequest, gin.H{"error": result.Error.Error()})
 		return
 	}
 
-	rowCount := int(tag.RowsAffected())
+	rowCount := int(result.RowsAffected)
 	h.logResult(ctx, userID, username, rawQuery, v, true, nil, &rowCount)
 
 	c.JSON(http.StatusOK, gin.H{"row_count": rowCount})

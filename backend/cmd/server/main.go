@@ -12,17 +12,32 @@ import (
 	"sorgu-denetim-backend/internal/db"
 	"sorgu-denetim-backend/internal/handlers"
 	"sorgu-denetim-backend/internal/middleware"
+	"sorgu-denetim-backend/internal/models"
 )
 
 func main() {
 	cfg := config.Load()
 
-	pool, err := db.NewPool(cfg.DatabaseURL)
+	gormDB, err := db.NewGormDB(cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("veritabanına bağlanılamadı: %v", err)
 	}
-	defer pool.Close()
+	if sqlDB, err := gormDB.DB(); err == nil {
+		defer sqlDB.Close()
+	}
 	log.Println("Veritabanına bağlantı başarılı")
+
+	// Şema, elle yazılmış SQL migration'ları yerine GORM AutoMigrate ile
+	// struct tag'lerinden türetiliyor (bkz. internal/models).
+	if err := gormDB.AutoMigrate(
+		&models.User{},
+		&models.Product{},
+		&models.AuditLog{},
+		&models.Order{},
+	); err != nil {
+		log.Fatalf("otomatik migration başarısız: %v", err)
+	}
+	log.Println("Otomatik migration tamamlandı")
 
 	router := gin.Default()
 
@@ -35,30 +50,32 @@ func main() {
 		AllowCredentials: true,
 	}))
 
-	auditLogger := audit.NewLogger(pool)
+	auditLogger := audit.NewLogger(gormDB)
 
-	authHandler := handlers.NewAuthHandler(pool, cfg.JWTSecret, auditLogger)
+	authHandler := handlers.NewAuthHandler(gormDB, cfg.JWTSecret, auditLogger)
 	router.POST("/login", authHandler.Login)
 
-	auditHandler := handlers.NewAuditHandler(pool)
+	auditHandler := handlers.NewAuditHandler(gormDB)
 	router.GET("/audit",
 		middleware.RequireAuth(cfg.JWTSecret),
 		middleware.RequireRole("admin"),
 		auditHandler.List,
 	)
 
-	sqlRunnerHandler := handlers.NewSQLRunnerHandler(pool, auditLogger)
+	sqlRunnerHandler := handlers.NewSQLRunnerHandler(gormDB, auditLogger)
 	router.POST("/sql-runner",
 		middleware.RequireAuth(cfg.JWTSecret),
 		sqlRunnerHandler.Execute,
 	)
 
 	router.GET("/health", func(c *gin.Context) {
-		if err := pool.Ping(c.Request.Context()); err != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{
-				"status": "error",
-				"error":  err.Error(),
-			})
+		sqlDB, err := gormDB.DB()
+		if err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "error", "error": err.Error()})
+			return
+		}
+		if err := sqlDB.PingContext(c.Request.Context()); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "error", "error": err.Error()})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "database": "connected"})

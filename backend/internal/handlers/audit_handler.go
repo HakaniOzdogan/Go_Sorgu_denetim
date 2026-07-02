@@ -2,30 +2,19 @@ package handlers
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
+
+	"sorgu-denetim-backend/internal/models"
 )
 
 type AuditHandler struct {
-	pool *pgxpool.Pool
+	db *gorm.DB
 }
 
-func NewAuditHandler(pool *pgxpool.Pool) *AuditHandler {
-	return &AuditHandler{pool: pool}
-}
-
-type auditLogRow struct {
-	ID           int64     `json:"id"`
-	Username     string    `json:"username"`
-	TableName    string    `json:"table_name"`
-	Operation    string    `json:"operation"`
-	QueryText    string    `json:"query_text"`
-	Success      bool      `json:"success"`
-	ErrorMessage *string   `json:"error_message"`
-	RowCount     *int      `json:"row_count"`
-	CreatedAt    time.Time `json:"created_at"`
+func NewAuditHandler(db *gorm.DB) *AuditHandler {
+	return &AuditHandler{db: db}
 }
 
 // List, GET /audit isteğini karşılar. Opsiyonel query parametreleriyle
@@ -36,32 +25,21 @@ func (h *AuditHandler) List(c *gin.Context) {
 	tableName := c.Query("table")
 	operation := c.Query("operation")
 
-	rows, err := h.pool.Query(c.Request.Context(), `
-		SELECT id, username, table_name, operation, query_text, success, error_message, row_count, created_at
-		FROM audit_log
-		WHERE ($1 = '' OR username = $1)
-		  AND ($2 = '' OR table_name = $2)
-		  AND ($3 = '' OR operation = $3)
-		ORDER BY created_at DESC
-		LIMIT 100
-	`, username, tableName, operation)
-	if err != nil {
+	query := h.db.WithContext(c.Request.Context()).Model(&models.AuditLog{})
+	if username != "" {
+		query = query.Where("username = ?", username)
+	}
+	if tableName != "" {
+		query = query.Where("table_name = ?", tableName)
+	}
+	if operation != "" {
+		query = query.Where("operation = ?", operation)
+	}
+
+	logs := []models.AuditLog{}
+	if err := query.Order("created_at DESC").Limit(100).Find(&logs).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "audit logları okunamadı"})
 		return
-	}
-	defer rows.Close()
-
-	logs := []auditLogRow{}
-	for rows.Next() {
-		var row auditLogRow
-		if err := rows.Scan(
-			&row.ID, &row.Username, &row.TableName, &row.Operation,
-			&row.QueryText, &row.Success, &row.ErrorMessage, &row.RowCount, &row.CreatedAt,
-		); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "audit logları okunamadı"})
-			return
-		}
-		logs = append(logs, row)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"logs": logs})
